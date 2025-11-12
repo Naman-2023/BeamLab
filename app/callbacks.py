@@ -276,20 +276,23 @@ def create_mode_shapes_plot(results, params):
     timestamp = int(time.time() * 1000000)
     
     for mode_num, mode_data in mode_shapes.items():
+        # Convert mode_num to int if it's a string (after JSON serialization)
+        mode_num_int = int(mode_num) if isinstance(mode_num, str) else mode_num
+        
         x = mode_data['x']
         W = mode_data['W']
         
-        color = colors[(mode_num - 1) % len(colors)]
+        color = colors[(mode_num_int - 1) % len(colors)]
         
         # Add mode shape line with unique name to force update
         fig.add_trace(go.Scatter(
             x=x,
             y=W,
             mode='lines',
-            name=f'Mode {mode_num}',
+            name=f'Mode {mode_num_int}',
             line=dict(color=color, width=2),
             hovertemplate='x: %{x:.4f} m<br>W: %{y:.4f}<extra></extra>',
-            uid=f'mode{mode_num}_{timestamp}'  # Unique ID without dots
+            uid=f'mode{mode_num_int}_{timestamp}'  # Unique ID without dots
         ))
         
         # Add nodes (zero-crossings)
@@ -299,7 +302,7 @@ def create_mode_shapes_plot(results, params):
                 x=nodes,
                 y=[0] * len(nodes),
                 mode='markers',
-                name=f'Mode {mode_num} Nodes',
+                name=f'Mode {mode_num_int} Nodes',
                 marker=dict(color=color, size=8, symbol='x'),
                 showlegend=False,
                 hovertemplate='Node at x=%{x:.4f} m<extra></extra>'
@@ -328,8 +331,7 @@ def create_mode_shapes_plot(results, params):
     Output('animation-plot', 'figure'),
     [Input('results-store', 'data'),
      Input('time-slider', 'value'),
-     Input('animation-mode-selector', 'value')],
-    prevent_initial_call=True
+     Input('animation-mode-selector', 'value')]
 )
 def update_animation(results, time_value, selected_mode):
     """Update animation plot based on time slider and selected mode."""
@@ -344,9 +346,16 @@ def update_animation(results, time_value, selected_mode):
     if selected_mode is None:
         selected_mode = 1
     
+    # Ensure selected mode is within available modes
+    num_available_modes = len(frequencies)
+    if selected_mode > num_available_modes:
+        selected_mode = 1
+        print(f"ANIMATION: Selected mode {selected_mode} out of range, using Mode 1")
+    
     # Keys might be strings after JSON serialization
     mode_key = selected_mode if selected_mode in mode_shapes else str(selected_mode) if str(selected_mode) in mode_shapes else None
     if mode_key is None:
+        print(f"ANIMATION ERROR: Mode key {selected_mode} not found in mode_shapes. Available keys: {list(mode_shapes.keys())}")
         return {}
     
     mode_data = mode_shapes[mode_key]
@@ -354,14 +363,22 @@ def update_animation(results, time_value, selected_mode):
     W_static = np.array(mode_data['W'])
     
     # Get frequency for time-dependent motion (find the right frequency for selected mode)
+    # Ensure selected_mode is an integer for comparison
+    selected_mode_int = int(selected_mode) if isinstance(selected_mode, str) else selected_mode
+    
     omega = None
+    f_selected = None
     for freq_data in frequencies:
-        if freq_data['mode'] == selected_mode:
+        if freq_data['mode'] == selected_mode_int:
             omega = freq_data['omega']
+            f_selected = freq_data['f']
             break
     
     if omega is None:
         omega = frequencies[0]['omega']
+        f_selected = frequencies[0]['f']
+    
+    print(f"ANIMATION LOOKUP: selected_mode={selected_mode_int}, omega={omega:.2f}, f={f_selected:.2f}")
     
     # Compute time-dependent displacement: W(x,t) = W(x) * cos(ωt)
     # time_value ranges from 0 to 1 (one period)
@@ -375,31 +392,28 @@ def update_animation(results, time_value, selected_mode):
         x=x,
         y=W_t,
         mode='lines',
-        name='Mode 1',
+        name=f'Mode {selected_mode}',
         line=dict(color='#1f77b4', width=3),
         fill='tozeroy',
         fillcolor='rgba(31, 119, 180, 0.2)'
     ))
     
+    print(f"ANIMATION: Mode {selected_mode_int}, f={f_selected:.2f} Hz, omega={omega:.2f} rad/s, time={time_value:.2f}")
+    
     # Add zero line
     fig.add_hline(y=0, line_dash="dash", line_color="gray", opacity=0.5)
     
-    # Get frequency for title
-    f_selected = None
-    for freq_data in frequencies:
-        if freq_data['mode'] == selected_mode:
-            f_selected = freq_data['f']
-            break
-    
-    if f_selected is None:
-        f_selected = frequencies[0]['f']
+    # Add unique timestamp to force re-render
+    import time as time_module
+    timestamp = int(time_module.time() * 1000000)
     
     fig.update_layout(
-        title=f'Mode {selected_mode} Animation (f = {f_selected:.2f} Hz)',
+        title=f'Mode {selected_mode_int} Animation (f = {f_selected:.2f} Hz)',
         xaxis_title='Position x (m)',
         yaxis_title='Displacement W(x,t)',
         yaxis_range=[-1.2, 1.2],
-        height=400
+        height=400,
+        uirevision=f'mode{selected_mode_int}_time{time_value:.3f}_{timestamp}'  # Force update
     )
     
     return fig
@@ -452,16 +466,54 @@ def advance_animation(n_intervals, current_time):
 
 
 @app.callback(
-    Output('animation-mode-selector', 'options'),
-    Input('results-store', 'data')
+    [Output('animation-mode-selector', 'options'),
+     Output('animation-mode-selector', 'value')],
+    Input('results-store', 'data'),
+    State('animation-mode-selector', 'value')
 )
-def update_mode_selector_options(results):
+def update_mode_selector_options(results, current_selected):
     """Update mode selector options based on computed modes."""
     if not results or results.get('error'):
-        return [{'label': f'Mode {i}', 'value': i} for i in range(1, 6)]
+        options = [{'label': f'Mode {i}', 'value': i} for i in range(1, 6)]
+        return options, 1
     
     num_modes = len(results.get('frequencies', []))
-    return [{'label': f'Mode {i}', 'value': i} for i in range(1, num_modes + 1)]
+    options = [{'label': f'Mode {i}', 'value': i} for i in range(1, num_modes + 1)]
+    
+    # If current selection is out of range, reset to Mode 1
+    if current_selected is None or current_selected > num_modes:
+        selected = 1
+    else:
+        selected = current_selected
+    
+    print(f"MODE SELECTOR UPDATE: num_modes={num_modes}, selected={selected}, current={current_selected}")
+    
+    return options, selected
+
+
+@app.callback(
+    Output('animation-mode-info', 'children'),
+    [Input('animation-mode-selector', 'value'),
+     Input('results-store', 'data')]
+)
+def update_animation_mode_info(selected_mode, results):
+    """Display information about the selected mode."""
+    if not results or results.get('error') or selected_mode is None:
+        return ""
+    
+    frequencies = results.get('frequencies', [])
+    
+    # Find the frequency for the selected mode
+    for freq_data in frequencies:
+        if freq_data['mode'] == selected_mode:
+            f = freq_data['f']
+            omega = freq_data['omega']
+            return html.Div([
+                html.Small(f"Mode {selected_mode}: f = {f:.2f} Hz, ω = {omega:.2f} rad/s", 
+                          className="text-muted")
+            ])
+    
+    return ""
 
 
 
@@ -750,6 +802,89 @@ def update_optimization(results, target_freq, bc, geom_type, width, height,
             content.append(alt_table)
     
     return html.Div(content, className="mt-3")
+
+
+# Example case study loader
+@app.callback(
+    [Output('bc-dropdown', 'value', allow_duplicate=True),
+     Output('geometry-type', 'value', allow_duplicate=True),
+     Output('width-input', 'value', allow_duplicate=True),
+     Output('height-input', 'value', allow_duplicate=True),
+     Output('diameter-input', 'value', allow_duplicate=True),
+     Output('length-slider', 'value', allow_duplicate=True),
+     Output('material-dropdown', 'value', allow_duplicate=True),
+     Output('E-input', 'value', allow_duplicate=True),
+     Output('rho-input', 'value', allow_duplicate=True),
+     Output('nmodes-input', 'value', allow_duplicate=True),
+     Output('npts-input', 'value', allow_duplicate=True),
+     Output('example-case-info', 'children')],
+    Input('example-case-dropdown', 'value'),
+    prevent_initial_call=True
+)
+def load_example_case(case_name):
+    """Load example case study parameters."""
+    import json
+    
+    if not case_name:
+        return [None] * 11 + [""]
+    
+    # Load the JSON file
+    try:
+        with open(f'examples/{case_name}.json', 'r') as f:
+            case_data = json.load(f)
+    except Exception as e:
+        return [None] * 11 + [dbc.Alert(f"Error loading case: {e}", color="danger")]
+    
+    # Extract parameters
+    bc = case_data['boundary_condition']
+    geom = case_data['geometry']
+    geom_type = geom['type']
+    
+    # Convert from meters to mm for UI
+    if geom_type == 'rectangular':
+        width = geom['b'] * 1000
+        height = geom['h'] * 1000
+        diameter = 20  # Default
+    else:
+        width = 20  # Default
+        height = 4  # Default
+        diameter = geom['D'] * 1000
+    
+    material = case_data['material']
+    E_GPa = case_data['E'] / 1e9
+    rho = case_data['rho']
+    L = case_data['L']
+    nmodes = case_data['nmodes']
+    npts = case_data['npts']
+    
+    # Create info card
+    info = dbc.Card([
+        dbc.CardBody([
+            html.H6(case_data['name'], className="mb-2"),
+            html.P(case_data['description'], className="small text-muted mb-2"),
+            html.P([
+                html.Strong("Expected: "),
+                f"f₁ ≈ {case_data['baseline_results'].get('f1', 'N/A')} Hz"
+            ], className="small mb-0")
+        ])
+    ], className="mb-2", color="light")
+    
+    print(f"LOADED EXAMPLE: {case_data['name']}")
+    
+    return (
+        bc,
+        geom_type,
+        width,
+        height,
+        diameter,
+        L,
+        material,
+        E_GPa,
+        rho,
+        nmodes,
+        npts,
+        info
+    )
 
 
 # Reset button callback
