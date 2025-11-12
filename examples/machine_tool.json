@@ -1,0 +1,41 @@
+{
+  "name": "Machine Tool Overhang",
+  "description": "CNC machine tool cantilever overhang for chatter avoidance",
+  "boundary_condition": "cantilever",
+  "geometry": {
+    "type": "rectangular",
+    "b": 0.060,
+    "h": 0.020
+  },
+  "material": "Steel (AISI 1020)",
+  "E": 210e9,
+  "rho": 7850,
+  "L": 0.4,
+  "nmodes": 5,
+  "npts": 200,
+  "baseline_results": {
+    "f1": 104.4,
+    "mass_kg": 3.77
+  },
+  "alternatives": [
+    {
+      "description": "Shorter (L=0.30m)",
+      "change": "L=0.30",
+      "f1": 185.8,
+      "freq_change_pct": 78,
+      "mass_kg": 2.83,
+      "mass_change_pct": -25,
+      "recommended": true,
+      "rationale": "Reduce overhang to avoid chatter, lower mass"
+    },
+    {
+      "description": "Thicker (h=30mm)",
+      "change": "h=0.030",
+      "f1": 156.6,
+      "freq_change_pct": 50,
+      "mass_kg": 5.65,
+      "mass_change_pct": 50
+    }
+  ],
+  "engineering_context": "Machine tool overhangs are prone to chatter vibrations during cutting operations. Chatter typically occurs at 100-500 Hz. Higher fundamental frequencies improve cutting stability and surface finish. Minimizing overhang length is the most effective solution."
+}

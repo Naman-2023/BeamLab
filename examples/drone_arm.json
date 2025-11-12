@@ -1,0 +1,49 @@
+{
+  "name": "Drone Sensor Arm",
+  "description": "Lightweight cantilever arm for UAV sensor mounting",
+  "boundary_condition": "cantilever",
+  "geometry": {
+    "type": "rectangular",
+    "b": 0.020,
+    "h": 0.004
+  },
+  "material": "Aluminum (6061)",
+  "E": 69e9,
+  "rho": 2700,
+  "L": 0.25,
+  "nmodes": 5,
+  "npts": 200,
+  "baseline_results": {
+    "f1": 52.4,
+    "mass_g": 54
+  },
+  "alternatives": [
+    {
+      "description": "Thicker (h=6mm)",
+      "change": "h=0.006",
+      "f1": 78.5,
+      "freq_change_pct": 49.8,
+      "mass_g": 81,
+      "mass_change_pct": 50
+    },
+    {
+      "description": "Carbon Fiber",
+      "change": "material=Carbon Fiber (Typical)",
+      "f1": 100.1,
+      "freq_change_pct": 91,
+      "mass_g": 32,
+      "mass_change_pct": -40,
+      "recommended": true,
+      "rationale": "Best for weight-critical UAV applications"
+    },
+    {
+      "description": "Shorter (L=0.20m)",
+      "change": "L=0.20",
+      "f1": 81.9,
+      "freq_change_pct": 56,
+      "mass_g": 43.2,
+      "mass_change_pct": -20
+    }
+  ],
+  "engineering_context": "UAV sensor arms must minimize weight while maintaining sufficient stiffness to avoid vibration coupling with rotor frequencies (typically 10-30 Hz). The fundamental frequency should be well above operating range to prevent resonance."
+}
