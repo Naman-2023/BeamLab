@@ -2,70 +2,40 @@
 Dash callbacks for interactivity.
 """
 
-from dash import Input, Output, State, callback, html, dash_table
+from dash import Input, Output, State, callback, html, dash_table, dcc
 import dash_bootstrap_components as dbc
 import plotly.graph_objects as go
 import numpy as np
-from app.main import app
-from app.services.computation import (
+from app_instance import app
+from services.computation import (
     compute_modal_analysis,
     assess_resonance_risk,
     compute_design_optimization,
     rank_materials_by_performance
 )
-from app.models.materials import get_material_properties
+from models.materials import get_material_properties
 
 
-# Callback for geometry inputs (conditional rendering)
+# Callback for geometry inputs visibility
 @app.callback(
-    Output('geometry-inputs', 'children'),
+    [Output('rect-inputs', 'style'),
+     Output('circ-inputs', 'style')],
     Input('geometry-type', 'value')
 )
-def update_geometry_inputs(geom_type):
-    """Update geometry inputs based on cross-section type."""
+def update_geometry_visibility(geom_type):
+    """Toggle visibility of geometry inputs based on cross-section type."""
     if geom_type == 'rectangular':
-        return html.Div([
-            html.Label("Width b (mm)", className="fw-bold mt-3", title="Cross-section width (1 to 10000 mm)"),
-            dbc.Input(
-                id='width-input',
-                type='number',
-                value=20,
-                min=1,
-                max=10000,
-                step=1,
-                title="Enter width in millimeters"
-            ),
-            html.Label("Height h (mm)", className="fw-bold mt-3", title="Cross-section height (1 to 10000 mm)"),
-            dbc.Input(
-                id='height-input',
-                type='number',
-                value=4,
-                min=1,
-                max=10000,
-                step=1,
-                title="Enter height in millimeters - affects stiffness strongly"
-            )
-        ])
+        return {'display': 'block'}, {'display': 'none'}
     else:  # circular
-        return html.Div([
-            html.Label("Diameter D (mm)", className="fw-bold mt-3", title="Cross-section diameter (1 to 10000 mm)"),
-            dbc.Input(
-                id='diameter-input',
-                type='number',
-                value=20,
-                min=1,
-                max=10000,
-                step=1,
-                title="Enter diameter in millimeters"
-            )
-        ])
+        return {'display': 'none'}, {'display': 'block'}
 
 
 # Callback for material preset selection
 @app.callback(
-    [Output('E-input', 'value'),
-     Output('rho-input', 'value')],
-    Input('material-dropdown', 'value')
+    [Output('E-input', 'value', allow_duplicate=True),
+     Output('rho-input', 'value', allow_duplicate=True)],
+    Input('material-dropdown', 'value'),
+    prevent_initial_call=True
 )
 def update_material_properties(material_name):
     """Update E and rho when material preset is selected."""
@@ -73,31 +43,36 @@ def update_material_properties(material_name):
         props = get_material_properties(material_name)
         E_GPa = props['E'] / 1e9  # Convert Pa to GPa
         rho = props['rho']
+        print(f"MATERIAL CHANGE: {material_name} -> E={E_GPa} GPa, rho={rho} kg/m³")
         return E_GPa, rho
     return 69, 2700
 
 
-# Callback for length slider sync
+# Sync length slider and input
 @app.callback(
-    Output('length-input', 'value'),
-    Input('length-slider', 'value'),
-    prevent_initial_call=True
-)
-def sync_length_slider_to_input(slider_value):
-    """Sync slider to input field."""
-    return slider_value
-
-
-@app.callback(
-    Output('length-slider', 'value'),
+    Output('length-slider', 'value', allow_duplicate=True),
     Input('length-input', 'value'),
     prevent_initial_call=True
 )
-def sync_length_input_to_slider(input_value):
-    """Sync input field to slider."""
-    if input_value and 0.01 <= input_value <= 2.0:
-        return input_value
-    return 0.25
+def sync_length_slider(length_input):
+    """Sync slider when input changes."""
+    if length_input is not None:
+        return length_input
+    from dash.exceptions import PreventUpdate
+    raise PreventUpdate
+
+
+@app.callback(
+    Output('length-input', 'value', allow_duplicate=True),
+    Input('length-slider', 'value'),
+    prevent_initial_call=True
+)
+def sync_length_input(length_slider):
+    """Sync input when slider changes."""
+    if length_slider is not None:
+        return length_slider
+    from dash.exceptions import PreventUpdate
+    raise PreventUpdate
 
 
 # Main compute callback
@@ -105,24 +80,48 @@ def sync_length_input_to_slider(input_value):
     [Output('results-store', 'data'),
      Output('frequency-table', 'children'),
      Output('mode-shapes-plot', 'figure')],
-    Input('compute-button', 'n_clicks'),
-    [State('bc-dropdown', 'value'),
-     State('geometry-type', 'value'),
-     State('width-input', 'value'),
-     State('height-input', 'value'),
-     State('diameter-input', 'value'),
-     State('length-input', 'value'),
-     State('E-input', 'value'),
-     State('rho-input', 'value'),
-     State('nmodes-input', 'value'),
-     State('npts-input', 'value'),
-     State('freq-min-input', 'value'),
-     State('freq-max-input', 'value')],
-    prevent_initial_call=True
+    [Input('compute-button', 'n_clicks'),
+     Input('bc-dropdown', 'value'),
+     Input('geometry-type', 'value'),
+     Input('width-input', 'value'),
+     Input('height-input', 'value'),
+     Input('diameter-input', 'value'),
+     Input('length-input', 'value'),
+     Input('length-slider', 'value'),
+     Input('material-dropdown', 'value'),
+     Input('E-input', 'value'),
+     Input('rho-input', 'value'),
+     Input('nmodes-input', 'value'),
+     Input('npts-input', 'value'),
+     Input('freq-min-input', 'value'),
+     Input('freq-max-input', 'value')]
 )
-def compute_analysis(n_clicks, bc, geom_type, width, height, diameter, 
-                     length, E_GPa, rho, nmodes, npts, freq_min, freq_max):
-    """Main computation callback."""
+def compute_analysis(n_clicks, bc, geom_type, width, height, diameter,
+                     length_input, length_slider, material_name, E_GPa, rho, nmodes, npts, freq_min, freq_max):
+    """Main computation callback - triggers on any input change."""
+    
+    # If material dropdown triggered this, get the material properties
+    from dash import callback_context
+    if callback_context.triggered:
+        trigger_id = callback_context.triggered[0]['prop_id'].split('.')[0]
+        if trigger_id == 'material-dropdown' and material_name:
+            props = get_material_properties(material_name)
+            E_GPa = props['E'] / 1e9
+            rho = props['rho']
+            print(f"COMPUTE TRIGGERED BY MATERIAL: {material_name}")
+    
+    # Set defaults for None values
+    width = width if width is not None else 20
+    height = height if height is not None else 4
+    diameter = diameter if diameter is not None else 20
+    # Use slider value if input is None, otherwise use input
+    length = length_input if length_input is not None else (length_slider if length_slider is not None else 0.25)
+    E_GPa = E_GPa if E_GPa is not None else 69
+    rho = rho if rho is not None else 2700
+    nmodes = nmodes if nmodes is not None else 5
+    npts = npts if npts is not None else 200
+    
+    print(f"COMPUTE: bc={bc}, geom={geom_type}, w={width}, h={height}, d={diameter}, L={length}, E={E_GPa}, rho={rho}")
     
     # Build geometry dict
     if geom_type == 'rectangular':
@@ -163,7 +162,32 @@ def compute_analysis(n_clicks, bc, geom_type, width, height, diameter,
     # Create mode shapes plot
     mode_shapes_fig = create_mode_shapes_plot(results, params)
     
-    return results, freq_table, mode_shapes_fig
+    # Convert numpy arrays to lists for JSON serialization in dcc.Store
+    results_serializable = {
+        'frequencies': results['frequencies'],
+        'mode_shapes': {
+            mode_num: {
+                'x': mode_data['x'].tolist(),
+                'W': mode_data['W'].tolist(),
+                'nodes': mode_data['nodes'],
+                'antinodes': mode_data['antinodes']
+            }
+            for mode_num, mode_data in results['mode_shapes'].items()
+        },
+        'stresses': {
+            mode_num: {
+                'x': stress_data['x'].tolist(),
+                'sigma': stress_data['sigma'].tolist()
+            }
+            for mode_num, stress_data in results['stresses'].items()
+        },
+        'A': results['A'],
+        'I': results['I'],
+        'mass': results['mass'],
+        'error': results.get('error')
+    }
+    
+    return results_serializable, freq_table, mode_shapes_fig
 
 
 def create_frequency_table(results, freq_min=None, freq_max=None):
@@ -182,7 +206,12 @@ def create_frequency_table(results, freq_min=None, freq_max=None):
             'f (Hz)': f"{freq_data['f']:.2f}"
         })
     
+    # Add unique ID to force table refresh
+    import time
+    table_id = f"freq-table-{int(time.time() * 1000000)}"
+    
     table = dash_table.DataTable(
+        id=table_id,
         data=table_data,
         columns=[{'name': col, 'id': col} for col in table_data[0].keys()],
         style_cell={'textAlign': 'center'},
@@ -220,16 +249,21 @@ def create_frequency_table(results, freq_min=None, freq_max=None):
             ], color=risk_assessment['risk_level'] if risk_assessment['risk_level'] != 'caution' else 'warning')
         ])
     
+    # Add unique key to force re-render
+    import time
+    div_key = f"freq-div-{int(time.time() * 1000000)}"
+    
     return html.Div([
         html.H5("Natural Frequencies"),
         mass_info,
         table,
         risk_section
-    ])
+    ], key=div_key)
 
 
 def create_mode_shapes_plot(results, params):
     """Create interactive mode shapes plot."""
+    import time
     
     fig = go.Figure()
     
@@ -238,20 +272,24 @@ def create_mode_shapes_plot(results, params):
     colors = ['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', 
               '#8c564b', '#e377c2', '#7f7f7f', '#bcbd22', '#17becf']
     
+    # Use timestamp as integer to avoid dots in UID
+    timestamp = int(time.time() * 1000000)
+    
     for mode_num, mode_data in mode_shapes.items():
         x = mode_data['x']
         W = mode_data['W']
         
         color = colors[(mode_num - 1) % len(colors)]
         
-        # Add mode shape line
+        # Add mode shape line with unique name to force update
         fig.add_trace(go.Scatter(
             x=x,
             y=W,
             mode='lines',
             name=f'Mode {mode_num}',
             line=dict(color=color, width=2),
-            hovertemplate='x: %{x:.4f} m<br>W: %{y:.4f}<extra></extra>'
+            hovertemplate='x: %{x:.4f} m<br>W: %{y:.4f}<extra></extra>',
+            uid=f'mode{mode_num}_{timestamp}'  # Unique ID without dots
         ))
         
         # Add nodes (zero-crossings)
@@ -267,14 +305,19 @@ def create_mode_shapes_plot(results, params):
                 hovertemplate='Node at x=%{x:.4f} m<extra></extra>'
             ))
     
+    # Get first frequency for title to show it's updating
+    f1 = results['frequencies'][0]['f']
+    
     fig.update_layout(
-        title='Mode Shapes',
+        title=f'Mode Shapes (f₁ = {f1:.2f} Hz)',
         xaxis_title='Position x (m)',
         yaxis_title='Normalized Displacement W(x)',
         hovermode='closest',
         legend=dict(x=1.05, y=1),
         height=500
     )
+    
+    print(f"MODE SHAPES PLOT: f1={f1:.2f} Hz, L={params['L']:.3f}m, nmodes={len(results['mode_shapes'])}")
     
     return fig
 
@@ -284,11 +327,12 @@ def create_mode_shapes_plot(results, params):
 @app.callback(
     Output('animation-plot', 'figure'),
     [Input('results-store', 'data'),
-     Input('time-slider', 'value')],
+     Input('time-slider', 'value'),
+     Input('animation-mode-selector', 'value')],
     prevent_initial_call=True
 )
-def update_animation(results, time_value):
-    """Update animation plot based on time slider."""
+def update_animation(results, time_value, selected_mode):
+    """Update animation plot based on time slider and selected mode."""
     
     if not results or results.get('error'):
         return {}
@@ -296,16 +340,28 @@ def update_animation(results, time_value):
     mode_shapes = results['mode_shapes']
     frequencies = results['frequencies']
     
-    # Use first mode for animation
-    if 1 not in mode_shapes:
+    # Use selected mode for animation (default to 1)
+    if selected_mode is None:
+        selected_mode = 1
+    
+    # Keys might be strings after JSON serialization
+    mode_key = selected_mode if selected_mode in mode_shapes else str(selected_mode) if str(selected_mode) in mode_shapes else None
+    if mode_key is None:
         return {}
     
-    mode_data = mode_shapes[1]
-    x = mode_data['x']
-    W_static = mode_data['W']
+    mode_data = mode_shapes[mode_key]
+    x = np.array(mode_data['x'])
+    W_static = np.array(mode_data['W'])
     
-    # Get frequency for time-dependent motion
-    omega = frequencies[0]['omega']
+    # Get frequency for time-dependent motion (find the right frequency for selected mode)
+    omega = None
+    for freq_data in frequencies:
+        if freq_data['mode'] == selected_mode:
+            omega = freq_data['omega']
+            break
+    
+    if omega is None:
+        omega = frequencies[0]['omega']
     
     # Compute time-dependent displacement: W(x,t) = W(x) * cos(ωt)
     # time_value ranges from 0 to 1 (one period)
@@ -328,8 +384,18 @@ def update_animation(results, time_value):
     # Add zero line
     fig.add_hline(y=0, line_dash="dash", line_color="gray", opacity=0.5)
     
+    # Get frequency for title
+    f_selected = None
+    for freq_data in frequencies:
+        if freq_data['mode'] == selected_mode:
+            f_selected = freq_data['f']
+            break
+    
+    if f_selected is None:
+        f_selected = frequencies[0]['f']
+    
     fig.update_layout(
-        title=f'Mode 1 Animation (f = {frequencies[0]["f"]:.2f} Hz)',
+        title=f'Mode {selected_mode} Animation (f = {f_selected:.2f} Hz)',
         xaxis_title='Position x (m)',
         yaxis_title='Displacement W(x,t)',
         yaxis_range=[-1.2, 1.2],
@@ -340,24 +406,35 @@ def update_animation(results, time_value):
 
 
 @app.callback(
-    Output('animation-interval', 'disabled'),
+    [Output('animation-interval', 'disabled'),
+     Output('animation-interval', 'interval')],
     [Input('play-button', 'n_clicks'),
-     Input('pause-button', 'n_clicks')],
+     Input('pause-button', 'n_clicks'),
+     Input('animation-speed-slider', 'value')],
     prevent_initial_call=True
 )
-def control_animation(play_clicks, pause_clicks):
-    """Control animation play/pause."""
+def control_animation(play_clicks, pause_clicks, speed):
+    """Control animation play/pause and speed."""
     from dash import callback_context
     
     if not callback_context.triggered:
-        return True
+        return True, 50
     
     button_id = callback_context.triggered[0]['prop_id'].split('.')[0]
     
+    # Calculate interval based on speed (1=slow, 10=fast)
+    # Slower speed = longer interval
+    if speed is None:
+        speed = 5
+    interval = int(100 / speed)  # 100ms at speed=1, 10ms at speed=10
+    
     if button_id == 'play-button':
-        return False  # Enable interval
-    else:
-        return True  # Disable interval
+        return False, interval  # Enable interval with speed
+    elif button_id == 'pause-button':
+        return True, interval  # Disable interval
+    else:  # Speed slider changed
+        # Keep current state but update interval
+        return callback_context.states.get('animation-interval.disabled', True), interval
 
 
 @app.callback(
@@ -374,8 +451,30 @@ def advance_animation(n_intervals, current_time):
     return new_time
 
 
+@app.callback(
+    Output('animation-mode-selector', 'options'),
+    Input('results-store', 'data')
+)
+def update_mode_selector_options(results):
+    """Update mode selector options based on computed modes."""
+    if not results or results.get('error'):
+        return [{'label': f'Mode {i}', 'value': i} for i in range(1, 6)]
+    
+    num_modes = len(results.get('frequencies', []))
+    return [{'label': f'Mode {i}', 'value': i} for i in range(1, num_modes + 1)]
+
+
 
 # Comparison callbacks
+@app.callback(
+    Output('slot-a-store', 'data'),
+    Input('results-store', 'data')
+)
+def update_slot_a(results):
+    """Always keep Slot A in sync with current results."""
+    return results
+
+
 @app.callback(
     Output('slot-b-store', 'data'),
     Input('copy-button', 'n_clicks'),
@@ -384,6 +483,7 @@ def advance_animation(n_intervals, current_time):
 )
 def copy_to_slot_b(n_clicks, current_results):
     """Copy current results to Slot B for comparison."""
+    print(f"COPY TO SLOT B: {n_clicks} clicks")
     return current_results
 
 
@@ -445,7 +545,8 @@ def update_comparison(slot_a_data, slot_b_data):
     
     # Plot Slot A (current)
     for mode_num, mode_data in slot_a_data['mode_shapes'].items():
-        if mode_num <= 3:  # Show first 3 modes
+        mode_num_int = int(mode_num) if isinstance(mode_num, str) else mode_num
+        if mode_num_int <= 3:  # Show first 3 modes
             fig.add_trace(go.Scatter(
                 x=mode_data['x'],
                 y=mode_data['W'],
@@ -456,7 +557,8 @@ def update_comparison(slot_a_data, slot_b_data):
     
     # Plot Slot B (reference)
     for mode_num, mode_data in slot_b_data['mode_shapes'].items():
-        if mode_num <= 3:
+        mode_num_int = int(mode_num) if isinstance(mode_num, str) else mode_num
+        if mode_num_int <= 3:
             fig.add_trace(go.Scatter(
                 x=mode_data['x'],
                 y=mode_data['W'],
@@ -537,6 +639,16 @@ def update_optimization(results, target_freq, bc, geom_type, width, height,
         return html.Div([
             dbc.Alert("Compute analysis first to see optimization results", color="info")
         ])
+    
+    # Set defaults for None values
+    width = width if width is not None else 20
+    height = height if height is not None else 4
+    diameter = diameter if diameter is not None else 20
+    length = length if length is not None else 0.25
+    E_GPa = E_GPa if E_GPa is not None else 69
+    rho = rho if rho is not None else 2700
+    nmodes = nmodes if nmodes is not None else 5
+    npts = npts if npts is not None else 200
     
     # Build geometry dict
     if geom_type == 'rectangular':
@@ -642,15 +754,19 @@ def update_optimization(results, target_freq, bc, geom_type, width, height,
 
 # Reset button callback
 @app.callback(
-    [Output('bc-dropdown', 'value'),
-     Output('geometry-type', 'value'),
-     Output('length-input', 'value', allow_duplicate=True),
-     Output('material-dropdown', 'value'),
-     Output('nmodes-input', 'value'),
-     Output('npts-input', 'value'),
-     Output('freq-min-input', 'value'),
-     Output('freq-max-input', 'value'),
-     Output('target-freq-input', 'value')],
+    [Output('bc-dropdown', 'value', allow_duplicate=True),
+     Output('geometry-type', 'value', allow_duplicate=True),
+     Output('width-input', 'value', allow_duplicate=True),
+     Output('height-input', 'value', allow_duplicate=True),
+     Output('length-slider', 'value', allow_duplicate=True),
+     Output('material-dropdown', 'value', allow_duplicate=True),
+     Output('E-input', 'value', allow_duplicate=True),
+     Output('rho-input', 'value', allow_duplicate=True),
+     Output('nmodes-input', 'value', allow_duplicate=True),
+     Output('npts-input', 'value', allow_duplicate=True),
+     Output('freq-min-input', 'value', allow_duplicate=True),
+     Output('freq-max-input', 'value', allow_duplicate=True),
+     Output('target-freq-input', 'value', allow_duplicate=True)],
     Input('reset-button', 'n_clicks'),
     prevent_initial_call=True
 )
@@ -659,8 +775,12 @@ def reset_inputs(n_clicks):
     return (
         'cantilever',
         'rectangular',
+        20,
+        4,
         0.25,
         'Aluminum (6061)',
+        69,  # E in GPa
+        2700,  # rho in kg/m³
         5,
         200,
         None,
@@ -692,11 +812,21 @@ def reset_inputs(n_clicks):
 def export_pdf(n_clicks, results, bc, geom_type, width, height, diameter,
                length, E_GPa, rho, nmodes, npts, freq_min, freq_max):
     """Export results as PDF."""
-    from app.services.export_pdf import generate_pdf_report
+    from services.export_pdf import generate_pdf_report
     from datetime import datetime
     
     if not results or results.get('error'):
         return None
+    
+    # Set defaults for None values
+    width = width if width is not None else 20
+    height = height if height is not None else 4
+    diameter = diameter if diameter is not None else 20
+    length = length if length is not None else 0.25
+    E_GPa = E_GPa if E_GPa is not None else 69
+    rho = rho if rho is not None else 2700
+    nmodes = nmodes if nmodes is not None else 5
+    npts = npts if npts is not None else 200
     
     # Build geometry dict
     if geom_type == 'rectangular':
@@ -744,7 +874,7 @@ def export_pdf(n_clicks, results, bc, geom_type, width, height, diameter,
 )
 def export_csv(n_clicks, results):
     """Export results as CSV."""
-    from app.services.export_csv import generate_csv_data, get_csv_filename
+    from services.export_csv import generate_csv_data, get_csv_filename
     
     if not results or results.get('error'):
         return None

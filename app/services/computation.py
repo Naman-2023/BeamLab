@@ -9,7 +9,7 @@ import numpy as np
 import logging
 from typing import Optional
 
-from app.math.beam_math import (
+from beam_math.beam_math import (
     compute_cross_section,
     find_roots,
     mode_shape,
@@ -396,7 +396,7 @@ def compute_design_optimization(params: dict, target_freq: float) -> dict:
     
     # Alternative 3: Material change (higher E/ρ ratio)
     # f ∝ √(E/ρ)
-    from app.models.materials import MATERIALS
+    from models.materials import MATERIALS
     
     current_E = params['E']
     current_rho = params['rho']
@@ -481,7 +481,7 @@ def rank_materials_by_performance(params: dict) -> list[dict]:
     list[dict]
         Sorted list of materials with performance metrics
     """
-    from app.models.materials import MATERIALS
+    from models.materials import MATERIALS
     
     material_rankings = []
     

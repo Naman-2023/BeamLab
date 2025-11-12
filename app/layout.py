@@ -4,7 +4,7 @@ Dash application layout and UI components.
 
 import dash_bootstrap_components as dbc
 from dash import dcc, html
-from app.models.materials import get_material_names
+from models.materials import get_material_names
 
 
 def create_layout():
@@ -54,8 +54,7 @@ def create_controls_panel():
                     {'label': 'Free-Free', 'value': 'free_free'}
                 ],
                 value='cantilever',
-                clearable=False,
-                title="Cantilever: fixed at one end, free at other"
+                clearable=False
             ),
             html.Hr(),
             
@@ -72,8 +71,19 @@ def create_controls_panel():
             ),
             html.Hr(),
             
-            # Geometry inputs (conditional)
-            html.Div(id='geometry-inputs'),
+            # Geometry inputs (always present, visibility controlled)
+            html.Div([
+                html.Div(id='rect-inputs', children=[
+                    html.Label("Width b (mm)", className="fw-bold mt-3"),
+                    dbc.Input(id='width-input', type='number', value=20, min=1, max=10000, step=1),
+                    html.Label("Height h (mm)", className="fw-bold mt-3"),
+                    dbc.Input(id='height-input', type='number', value=4, min=1, max=10000, step=1)
+                ], style={'display': 'block'}),
+                html.Div(id='circ-inputs', children=[
+                    html.Label("Diameter D (mm)", className="fw-bold mt-3"),
+                    dbc.Input(id='diameter-input', type='number', value=20, min=1, max=10000, step=1)
+                ], style={'display': 'none'})
+            ]),
             html.Hr(),
             
             # Length
@@ -84,8 +94,7 @@ def create_controls_panel():
                 value=0.25,
                 min=0.01,
                 max=1000,
-                step=0.01,
-                title="Enter beam length in meters"
+                step=0.01
             ),
             dcc.Slider(
                 id='length-slider',
@@ -104,8 +113,7 @@ def create_controls_panel():
                 id='material-dropdown',
                 options=[{'label': name, 'value': name} for name in material_names],
                 value='Aluminum (6061)',
-                clearable=False,
-                title="Choose material to auto-fill E and ρ"
+                clearable=False
             ),
             
             # Young's Modulus
@@ -116,8 +124,7 @@ def create_controls_panel():
                 value=69,
                 min=0.001,
                 max=1000,
-                step=1,
-                title="Enter Young's modulus in GPa"
+                step=1
             ),
             
             # Density
@@ -128,8 +135,7 @@ def create_controls_panel():
                 value=2700,
                 min=100,
                 max=20000,
-                step=10,
-                title="Enter material density in kg/m³"
+                step=10
             ),
             html.Hr(),
             
@@ -141,8 +147,7 @@ def create_controls_panel():
                 value=5,
                 min=1,
                 max=10,
-                step=1,
-                title="Higher modes have higher frequencies"
+                step=1
             ),
             
             html.Label("Spatial Points", className="fw-bold mt-3", title="Resolution for mode shape plots (50 to 1000)"),
@@ -152,8 +157,7 @@ def create_controls_panel():
                 value=200,
                 min=50,
                 max=1000,
-                step=50,
-                title="More points = smoother plots but slower computation"
+                step=50
             ),
             html.Hr(),
             
@@ -166,8 +170,7 @@ def create_controls_panel():
                         id='freq-min-input',
                         type='number',
                         placeholder='Min',
-                        min=0,
-                        title="Minimum operating frequency in Hz"
+                        min=0
                     )
                 ], width=6),
                 dbc.Col([
@@ -175,8 +178,7 @@ def create_controls_panel():
                         id='freq-max-input',
                         type='number',
                         placeholder='Max',
-                        min=0,
-                        title="Maximum operating frequency in Hz"
+                        min=0
                     )
                 ], width=6)
             ]),
@@ -189,8 +191,7 @@ def create_controls_panel():
                 id='target-freq-input',
                 type='number',
                 placeholder='Optional',
-                min=0,
-                title="Enter desired fundamental frequency for What-If analysis"
+                min=0
             ),
             html.Hr(),
             
@@ -260,6 +261,24 @@ def create_results_panel():
                             tab_id="tab-animation",
                             children=[
                                 html.Div([
+                                    html.Label("Select Mode to Animate", className="fw-bold mt-2"),
+                                    dcc.Dropdown(
+                                        id='animation-mode-selector',
+                                        options=[{'label': f'Mode {i}', 'value': i} for i in range(1, 11)],
+                                        value=1,
+                                        clearable=False,
+                                        className="mb-3"
+                                    ),
+                                    html.Label("Animation Speed", className="fw-bold mt-2"),
+                                    dcc.Slider(
+                                        id='animation-speed-slider',
+                                        min=1,
+                                        max=10,
+                                        step=1,
+                                        value=5,
+                                        marks={1: 'Slow', 5: 'Normal', 10: 'Fast'},
+                                        className="mb-3"
+                                    ),
                                     dcc.Graph(id='animation-plot', className="mt-3"),
                                     dbc.Row([
                                         dbc.Col([
