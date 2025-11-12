@@ -44,7 +44,7 @@ def create_controls_panel():
         dbc.CardHeader(html.H5("Beam Configuration")),
         dbc.CardBody([
             # Boundary Condition
-            html.Label("Boundary Condition", className="fw-bold"),
+            html.Label("Boundary Condition", className="fw-bold", title="Select how the beam is supported at its ends"),
             dcc.Dropdown(
                 id='bc-dropdown',
                 options=[
@@ -54,7 +54,8 @@ def create_controls_panel():
                     {'label': 'Free-Free', 'value': 'free_free'}
                 ],
                 value='cantilever',
-                clearable=False
+                clearable=False,
+                title="Cantilever: fixed at one end, free at other"
             ),
             html.Hr(),
             
@@ -76,14 +77,15 @@ def create_controls_panel():
             html.Hr(),
             
             # Length
-            html.Label("Length L (m)", className="fw-bold mt-3"),
+            html.Label("Length L (m)", className="fw-bold mt-3", title="Beam length in meters (0.01 to 1000)"),
             dbc.Input(
                 id='length-input',
                 type='number',
                 value=0.25,
                 min=0.01,
                 max=1000,
-                step=0.01
+                step=0.01,
+                title="Enter beam length in meters"
             ),
             dcc.Slider(
                 id='length-slider',
@@ -97,61 +99,66 @@ def create_controls_panel():
             html.Hr(),
             
             # Material Preset
-            html.Label("Material Preset", className="fw-bold mt-3"),
+            html.Label("Material Preset", className="fw-bold mt-3", title="Select from 10+ engineering materials"),
             dcc.Dropdown(
                 id='material-dropdown',
                 options=[{'label': name, 'value': name} for name in material_names],
                 value='Aluminum (6061)',
-                clearable=False
+                clearable=False,
+                title="Choose material to auto-fill E and ρ"
             ),
             
             # Young's Modulus
-            html.Label("Young's Modulus E (GPa)", className="fw-bold mt-3"),
+            html.Label("Young's Modulus E (GPa)", className="fw-bold mt-3", title="Material stiffness (0.001 to 1000 GPa)"),
             dbc.Input(
                 id='E-input',
                 type='number',
                 value=69,
                 min=0.001,
                 max=1000,
-                step=1
+                step=1,
+                title="Enter Young's modulus in GPa"
             ),
             
             # Density
-            html.Label("Density ρ (kg/m³)", className="fw-bold mt-3"),
+            html.Label("Density ρ (kg/m³)", className="fw-bold mt-3", title="Material density (100 to 20000 kg/m³)"),
             dbc.Input(
                 id='rho-input',
                 type='number',
                 value=2700,
                 min=100,
                 max=20000,
-                step=10
+                step=10,
+                title="Enter material density in kg/m³"
             ),
             html.Hr(),
             
             # Calculation Options
-            html.Label("Number of Modes", className="fw-bold mt-3"),
+            html.Label("Number of Modes", className="fw-bold mt-3", title="Number of vibration modes to compute (1 to 10)"),
             dbc.Input(
                 id='nmodes-input',
                 type='number',
                 value=5,
                 min=1,
                 max=10,
-                step=1
+                step=1,
+                title="Higher modes have higher frequencies"
             ),
             
-            html.Label("Spatial Points", className="fw-bold mt-3"),
+            html.Label("Spatial Points", className="fw-bold mt-3", title="Resolution for mode shape plots (50 to 1000)"),
             dbc.Input(
                 id='npts-input',
                 type='number',
                 value=200,
                 min=50,
                 max=1000,
-                step=50
+                step=50,
+                title="More points = smoother plots but slower computation"
             ),
             html.Hr(),
             
             # Operating Frequency Range (optional)
-            html.Label("Operating Frequency Range (Hz)", className="fw-bold mt-3"),
+            html.Label("Operating Frequency Range (Hz)", className="fw-bold mt-3", title="Optional: Check for resonance risk"),
             html.Small("Leave empty to skip resonance analysis", className="text-muted d-block mb-2"),
             dbc.Row([
                 dbc.Col([
@@ -159,7 +166,8 @@ def create_controls_panel():
                         id='freq-min-input',
                         type='number',
                         placeholder='Min',
-                        min=0
+                        min=0,
+                        title="Minimum operating frequency in Hz"
                     )
                 ], width=6),
                 dbc.Col([
@@ -167,20 +175,22 @@ def create_controls_panel():
                         id='freq-max-input',
                         type='number',
                         placeholder='Max',
-                        min=0
+                        min=0,
+                        title="Maximum operating frequency in Hz"
                     )
                 ], width=6)
             ]),
             html.Hr(),
             
             # Target Frequency for Optimization (optional)
-            html.Label("Target Frequency (Hz)", className="fw-bold mt-3"),
+            html.Label("Target Frequency (Hz)", className="fw-bold mt-3", title="Optional: Get design suggestions to reach this frequency"),
             html.Small("For design optimization", className="text-muted d-block mb-2"),
             dbc.Input(
                 id='target-freq-input',
                 type='number',
                 placeholder='Optional',
-                min=0
+                min=0,
+                title="Enter desired fundamental frequency for What-If analysis"
             ),
             html.Hr(),
             

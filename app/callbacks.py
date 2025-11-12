@@ -25,35 +25,38 @@ def update_geometry_inputs(geom_type):
     """Update geometry inputs based on cross-section type."""
     if geom_type == 'rectangular':
         return html.Div([
-            html.Label("Width b (mm)", className="fw-bold mt-3"),
+            html.Label("Width b (mm)", className="fw-bold mt-3", title="Cross-section width (1 to 10000 mm)"),
             dbc.Input(
                 id='width-input',
                 type='number',
                 value=20,
                 min=1,
                 max=10000,
-                step=1
+                step=1,
+                title="Enter width in millimeters"
             ),
-            html.Label("Height h (mm)", className="fw-bold mt-3"),
+            html.Label("Height h (mm)", className="fw-bold mt-3", title="Cross-section height (1 to 10000 mm)"),
             dbc.Input(
                 id='height-input',
                 type='number',
                 value=4,
                 min=1,
                 max=10000,
-                step=1
+                step=1,
+                title="Enter height in millimeters - affects stiffness strongly"
             )
         ])
     else:  # circular
         return html.Div([
-            html.Label("Diameter D (mm)", className="fw-bold mt-3"),
+            html.Label("Diameter D (mm)", className="fw-bold mt-3", title="Cross-section diameter (1 to 10000 mm)"),
             dbc.Input(
                 id='diameter-input',
                 type='number',
                 value=20,
                 min=1,
                 max=10000,
-                step=1
+                step=1,
+                title="Enter diameter in millimeters"
             )
         ])
 
